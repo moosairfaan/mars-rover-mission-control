@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mars Rover Mission Control</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a0a12;
+      font-family: "Courier New", Courier, monospace;
+      color: #e8dcc8;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* ── Join overlay ── */
+    #joinOverlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 5, 15, 0.88);
+      z-index: 100;
+      backdrop-filter: blur(4px);
+    }
+
+    #joinOverlay.hidden { display: none; }
+
+    .join-panel {
+      text-align: center;
+      padding: 2.5rem 3rem;
+      border: 1px solid #c45c26;
+      background: linear-gradient(160deg, #1a1208 0%, #0d0a06 100%);
+      box-shadow: 0 0 40px rgba(196, 92, 38, 0.25), inset 0 0 60px rgba(196, 92, 38, 0.05);
+      max-width: 420px;
+      width: 90%;
+    }
+
+    .join-panel h1 {
+      font-size: 1.1rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: #c45c26;
+      margin-bottom: 0.4rem;
+    }
+
+    .join-panel .subtitle {
+      font-size: 0.75rem;
+      color: #8a7a6a;
+      letter-spacing: 0.1em;
+      margin-bottom: 1.8rem;
+    }
+
+    .join-panel label {
+      display: block;
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #8a7a6a;
+      margin-bottom: 0.5rem;
+      text-align: left;
+    }
+
+    .join-panel input {
+      width: 100%;
+      padding: 0.65rem 0.8rem;
+      background: #0a0806;
+      border: 1px solid #5a3a22;
+      color: #e8dcc8;
+      font-family: inherit;
+      font-size: 1rem;
+      outline: none;
+      margin-bottom: 1.2rem;
+    }
+
+    .join-panel input:focus { border-color: #c45c26; }
+
+    .join-panel button {
+      width: 100%;
+      padding: 0.7rem;
+      background: #c45c26;
+      border: none;
+      color: #0a0806;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: bold;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .join-panel button:hover { background: #e07030; }
+    .join-panel button:disabled { background: #5a3a22; color: #8a7a6a; cursor: not-allowed; }
+
+    .join-hint {
+      margin-top: 1rem;
+      font-size: 0.65rem;
+      color: #6a5a4a;
+      line-height: 1.5;
+    }
+
+    /* ── HUD ── */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 10;
+      padding: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    #hud.hidden { display: none; }
+
+    .hud-block {
+      background: rgba(10, 8, 6, 0.75);
+      border: 1px solid #5a3a22;
+      padding: 0.6rem 0.9rem;
+      min-width: 180px;
+    }
+
+    .hud-title {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #c45c26;
+      margin-bottom: 0.5rem;
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid #3a2a18;
+    }
+
+    #missionStatus {
+      font-size: 0.7rem;
+      line-height: 1.6;
+      color: #a89880;
+    }
+
+    #missionStatus .live-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background: #4caf50;
+      border-radius: 50%;
+      margin-right: 4px;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    #scoreboard { max-height: 40vh; overflow-y: auto; }
+
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      padding: 0.2rem 0;
+      gap: 0.5rem;
+    }
+
+    .score-row.me { color: #e8dcc8; }
+    .score-row .name {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .score-row .color-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .score-row .stats {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+
+    .score-row .pts {
+      color: #c45c26;
+      font-weight: bold;
+      min-width: 1.5rem;
+      text-align: right;
+    }
+
+    .fuel-bar {
+      width: 36px;
+      height: 6px;
+      background: #2a1a10;
+      border: 1px solid #5a3a22;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .fuel-fill {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #c45c26, #ffd54f);
+      transition: width 0.2s;
+    }
+
+    .fuel-fill.low { background: linear-gradient(90deg, #b71c1c, #ef5350); }
+    .fuel-fill.stalled { background: #555; animation: stallBlink 0.5s infinite; }
+
+    @keyframes stallBlink {
+      0%, 100% { opacity: 0.3; }
+      50% { opacity: 1; }
+    }
+
+    #roundTimer {
+      position: fixed;
+      top: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      pointer-events: none;
+      background: rgba(10, 8, 6, 0.85);
+      border: 1px solid #c45c26;
+      padding: 0.45rem 1.4rem;
+      font-size: 1.6rem;
+      font-weight: bold;
+      letter-spacing: 0.15em;
+      color: #ffd54f;
+      text-shadow: 0 0 12px rgba(255, 213, 79, 0.4);
+    }
+
+    #roundTimer.hidden { display: none; }
+    #roundTimer.urgent { color: #ef5350; animation: timerPulse 0.6s infinite; border-color: #ef5350; }
+
+    @keyframes timerPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+
+    #roundLabel {
+      display: block;
+      font-size: 0.55rem;
+      letter-spacing: 0.25em;
+      color: #8a7a6a;
+      text-align: center;
+      margin-bottom: 0.15rem;
+      font-weight: normal;
+    }
+
+    #missionComplete {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 5, 15, 0.82);
+      z-index: 90;
+      pointer-events: none;
+    }
+
+    #missionComplete.hidden { display: none; }
+
+    .mc-flash {
+      font-size: 2rem;
+      letter-spacing: 0.35em;
+      color: #c45c26;
+      text-transform: uppercase;
+      animation: mcFlash 0.8s ease-in-out infinite alternate;
+      margin-bottom: 1.5rem;
+    }
+
+    @keyframes mcFlash {
+      from { opacity: 0.5; text-shadow: 0 0 20px rgba(196, 92, 38, 0.3); }
+      to { opacity: 1; text-shadow: 0 0 40px rgba(196, 92, 38, 0.8); }
+    }
+
+    #winnerText {
+      font-size: 1.4rem;
+      color: #ffd54f;
+      letter-spacing: 0.1em;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    #winnerText .winner-name {
+      display: block;
+      font-size: 2.2rem;
+      color: #ffffff;
+      margin-top: 0.5rem;
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 8, 6, 0.9);
+      border: 1px solid #c45c26;
+      padding: 0.5rem 1.2rem;
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      color: #e8dcc8;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    #toast.show { opacity: 1; }
+
+    #connectionWarning {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #1a1808;
+      border-top: 1px solid #5a3a22;
+      padding: 0.6rem 1rem;
+      font-size: 0.65rem;
+      color: #a89880;
+      text-align: center;
+      z-index: 50;
+      display: none;
+    }
+
+    #connectionWarning.visible { display: block; }
+    #connectionWarning.error {
+      background: #3a1010;
+      border-top-color: #c45c26;
+      color: #e8a090;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="joinOverlay">
+    <div class="join-panel">
+      <h1>Mars Rover</h1>
+      <p class="subtitle">Mission Control</p>
+      <label for="playerName">Commander callsign</label>
+      <input type="text" id="playerName" placeholder="Enter your name" maxlength="20" autocomplete="off" autofocus>
+      <button id="joinBtn" disabled>Deploy Rover</button>
+      <p class="join-hint">Move your mouse to drive. Collect samples for points and fuel.<br>2-minute rounds — race for golden samples worth 10×!<br>Share this link — everyone plays on the same map.</p>
+    </div>
+  </div>
+
+  <div id="roundTimer" class="hidden">
+    <span id="roundLabel">Round 1</span>
+    <span id="timerDisplay">02:00</span>
+  </div>
+
+  <div id="missionComplete" class="hidden">
+    <div class="mc-flash">Mission Complete</div>
+    <div id="winnerText"></div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-block">
+      <div class="hud-title">Mission Status</div>
+      <div id="missionStatus">
+        <span class="live-dot"></span>LIVE SYNC<br>
+        <span id="roverCount">0 rovers</span><br>
+        <span id="samplesLeft">0 samples</span>
+      </div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-title">Scoreboard</div>
+      <div id="scoreboard"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="connectionWarning"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

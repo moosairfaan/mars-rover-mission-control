@@ -1,0 +1,12 @@
+{
+  "name": "mars-rover-mission-control",
+  "private": true,
+  "scripts": {
+    "dev": "partykit dev",
+    "deploy": "partykit deploy"
+  },
+  "devDependencies": {
+    "partykit": "^0.0.115",
+    "typescript": "^5.6.3"
+  }
+}

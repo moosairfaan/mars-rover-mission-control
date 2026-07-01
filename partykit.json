@@ -1,0 +1,5 @@
+{
+  "name": "mars-rover-mission-control",
+  "main": "party/server.ts",
+  "compatibilityDate": "2024-10-01"
+}
